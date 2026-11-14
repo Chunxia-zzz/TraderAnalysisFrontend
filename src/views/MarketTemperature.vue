@@ -53,10 +53,6 @@
                 <span class="footer-label">数据日期</span>
                 <span class="footer-value mono">{{ activeIndex.date }}</span>
               </div>
-              <div class="footer-item">
-                <span class="footer-label">标普-纳指温差</span>
-                <span class="footer-value mono" :style="{ color: spreadColor(data?.spread?.value) }">{{ formatSpread(data?.spread?.value) }}</span>
-              </div>
               <div class="footer-item" v-if="leverageInfo">
                 <span class="footer-label">杠杆建议</span>
                 <span class="footer-value" style="color:var(--accent)">{{ leverageInfo }}</span>
@@ -112,54 +108,42 @@
 
           <div class="vix-tip">
             <span style="color:var(--accent)">⚑</span>
-            两个指数共用同一套阈值，因此两张温度卡可以直接比大小；差值见「标普-纳指温差」页
+            六个指数共用同一套阈值，温度可直接比大小；想看谁今年领跑，切到「今年以来走势」
           </div>
         </template>
         <a-empty v-else-if="!loading" description="暂无指数温度数据，请确认后端已运行 temperature 命令" />
       </template>
 
-      <!-- ══ 温差视图 ══ -->
-      <template v-else-if="topView === 'us_index' && subView === 'spread'">
-        <template v-if="data && data.spread">
-          <div class="card hero-card" style="margin-bottom:16px">
-            <div class="hero-body">
-              <div class="hero-left">
-                <div class="hero-eyebrow">标普 − 纳指 温差</div>
-                <div class="hero-score mono" :style="{ color: spreadColor(data.spread.value) }">{{ formatSpread(data.spread.value) }}</div>
-                <div class="hero-sub">SPY 温度 − QQQ 温度</div>
-                <span class="status-pill" :style="pillStyle(data.spread.value > 0 ? 30 : 80)">{{ data.spread.label }}</span>
-                <div class="hero-action">负值 = 标普温度更低 = 标普相对更强</div>
-                <div class="hero-note">正值相反：纳指跌得更狠、温度更高，说明纳指相对更弱</div>
-              </div>
-              <div class="hero-right">
-                <div class="dim-block" v-for="idx in data.indexes" :key="idx.key">
-                  <div class="dim-value mono">{{ idx.composite_score.toFixed(1) }}</div>
-                  <div class="dim-label">{{ idx.key }} 温度</div>
-                  <div class="dim-weight">仓位 {{ idx.target_position_pct.toFixed(1) }}%</div>
-                  <div class="dim-bar">
-                    <div class="dim-bar-fill" :style="{ width: idx.composite_score + '%', background: dimColor(idx.composite_score) }"></div>
-                  </div>
-                </div>
+      <!-- ══ 今年以来走势（YTD，2026-11-14 取代温差）══ -->
+      <template v-else-if="topView === 'us_index' && subView === 'ytd'">
+        <template v-if="ytd">
+          <!-- 排名 -->
+          <div class="card" style="padding:20px 24px;margin-bottom:16px">
+            <div class="card-title">{{ ytd.year }} 年涨跌幅排名</div>
+            <div class="ytd-rank">
+              <div class="ytd-rank-item" v-for="(r, i) in ytd.ranking" :key="r.key">
+                <span class="ytd-rank-no mono">{{ i + 1 }}</span>
+                <span class="ytd-rank-name">{{ r.label }}</span>
+                <span class="ytd-rank-pct mono" :class="r.pct >= 0 ? 'up' : 'down'">
+                  {{ r.pct > 0 ? '+' : '' }}{{ r.pct.toFixed(2) }}%
+                </span>
               </div>
             </div>
-            <div class="hero-footer">
-              <div class="footer-item">
-                <span class="footer-label">数据日期</span>
-                <span class="footer-value mono">{{ data.date }}</span>
-              </div>
-              <div class="footer-item">
-                <span class="footer-label">走势含义</span>
-                <span class="footer-value">温差长期为负 = 标普持续强于纳指</span>
-              </div>
-            </div>
+            <div class="ytd-note">{{ ytd.base_label }}</div>
           </div>
 
-          <div class="card" style="padding:20px 24px;margin-bottom:12px" v-if="spreadHistory.length > 0">
-            <div class="card-title">温差走势（{{ spreadHistory[0]?.date }} ~ {{ spreadHistory[spreadHistory.length - 1]?.date }}）</div>
-            <div ref="spreadChartRef" style="width:100%;height:300px"></div>
+          <!-- 多线图 -->
+          <div class="card" style="padding:20px 24px;margin-bottom:12px" v-if="ytd.series.length > 0">
+            <div class="card-title">六指数今年以来走势（%）</div>
+            <div ref="ytdChartRef" style="width:100%;height:380px"></div>
+          </div>
+
+          <div class="vix-tip">
+            <span style="color:var(--accent)">⚑</span>
+            这是涨跌幅（动量），不是温度：线越高 = 今年涨得越多，通常温度越低，两者不可混读
           </div>
         </template>
-        <a-empty v-else-if="!loading" description="暂无温差数据" />
+        <a-empty v-else-if="!loading" description="暂无今年以来走势数据" />
       </template>
 
       <!-- ══ 黄金 / 比特币视图（共用模板）══ -->
@@ -251,7 +235,12 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { getMarketTemperature, getMarketTemperatureHistory, getAssetTemperatureHistory } from '../api/trader'
+import {
+  getMarketTemperature,
+  getMarketTemperatureHistory,
+  getAssetTemperatureHistory,
+  getIndexYtdPerformance,
+} from '../api/trader'
 
 const router = useRouter()
 
@@ -302,14 +291,14 @@ const subView = ref('spy')   // 切走再回来要保留（spec FR-010）
 const loading = ref(true)
 const data = ref(null)
 
-// 指数历史：{ SPY: [...], QQQ: [...], ... }，温差： [{date, value}]
+// 指数历史：{ SPY: [...], QQQ: [...], ... }；YTD：接口原样返回
 const indexHistory = ref({})
-const spreadHistory = ref([])
+const ytd = ref(null)
 
 const indexChartRef = ref(null)
 let indexChartInstance = null
-const spreadChartRef = ref(null)
-let spreadChartInstance = null
+const ytdChartRef = ref(null)
+let ytdChartInstance = null
 
 const assetHistory = ref({ gold: [], btc: [] })
 const assetChartRef = ref(null)
@@ -336,19 +325,6 @@ function dimColor(score) {
   return 'var(--red)'
 }
 
-// 温差：负=标普更强（蓝），正=纳指更弱（红），0 附近中性
-function spreadColor(value) {
-  if (value == null) return 'var(--text-muted)'
-  if (value < 0) return 'var(--blue)'
-  if (value > 0) return 'var(--red)'
-  return 'var(--text-secondary)'
-}
-
-function formatSpread(value) {
-  if (value == null) return '—'
-  return (value > 0 ? '+' : '') + Number(value).toFixed(1)
-}
-
 function fmt(val) { return val != null ? Number(val).toFixed(2) : '-' }
 function pct(val) { return val != null ? (val * 100).toFixed(1) + '%' : '-' }
 function rsiCls(val) {
@@ -363,11 +339,11 @@ const SUB_TABS = computed(() => {
   const base = indexes && indexes.length
     ? indexes.map(i => ({ key: i.key.toLowerCase(), label: i.label }))
     : SUB_FALLBACK
-  return [...base, { key: 'spread', label: '标普-纳指温差' }]
+  return [...base, { key: 'ytd', label: '今年以来走势' }]
 })
 
 const isIndexView = computed(
-  () => topView.value === 'us_index' && subView.value !== 'spread'
+  () => topView.value === 'us_index' && subView.value !== 'ytd'
 )
 
 const activeIndex = computed(() => {
@@ -440,33 +416,68 @@ function renderIndexChart() {
   indexChartInstance.resize()
 }
 
-// ── 温差图 ──
-function renderSpreadChart() {
-  const history = spreadHistory.value
-  if (!spreadChartRef.value || history.length === 0) return
-  if (!spreadChartInstance) spreadChartInstance = echarts.init(spreadChartRef.value)
-  spreadChartInstance.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['温差 (SPY − QQQ)'], textStyle: { color: '#59636e', fontSize: 12 } },
-    grid: { left: 50, right: 30, bottom: 30, top: 40 },
-    xAxis: { type: 'category', data: history.map(d => d.date), axisLabel: { color: '#8b949e', fontSize: 11 } },
-    yAxis: { type: 'value', name: '温差', axisLabel: { color: '#8b949e', fontSize: 11 } },
-    series: [{
-      name: '温差 (SPY − QQQ)', type: 'line', data: history.map(d => d.value), smooth: true,
-      itemStyle: { color: '#0550ae' }, lineStyle: { color: '#0550ae', width: 1.5 },
-      areaStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(5,80,174,0.18)' },
-          { offset: 1, color: 'rgba(5,80,174,0.02)' },
-        ]),
-      },
-      markLine: {
-        silent: true, symbol: 'none',
-        data: [{ yAxis: 0, lineStyle: { color: '#8b949e', type: 'dashed' }, label: { show: false } }],
-      },
-    }],
+// ── YTD 多线图 ──
+function renderYtdChart() {
+  const payload = ytd.value
+  if (!ytdChartRef.value || !payload || payload.series.length === 0) return
+  if (!ytdChartInstance) ytdChartInstance = echarts.init(ytdChartRef.value)
+
+  // 所有曲线共用同一套横轴日期（基准日 → 最新），缺失日期按 null 断线而不是插值
+  const dates = payload.series[0].points.map(p => p.date)
+  const series = payload.series.map((item, idx) => {
+    const byDate = Object.fromEntries(item.points.map(p => [p.date, p.pct]))
+    const line = {
+      name: item.label,
+      type: 'line',
+      smooth: true,
+      showSymbol: false,
+      data: dates.map(d => (d in byDate ? byDate[d] : null)),
+      itemStyle: { color: item.color },
+      lineStyle: { color: item.color, width: 1.8 },
+    }
+    // 0% 参考线只挂第一条：单独 setOption 传空序列会按索引覆盖第 1 条曲线
+    if (idx === 0) {
+      line.markLine = {
+        silent: true,
+        symbol: 'none',
+        lineStyle: { color: '#8b949e', type: 'dashed', width: 1 },
+        label: { show: false },
+        data: [{ yAxis: 0 }],
+      }
+    }
+    return line
+  })
+
+  ytdChartInstance.setOption({
+    tooltip: {
+      trigger: 'axis',
+      valueFormatter: v => (v == null ? '-' : `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%`),
+    },
+    // 图例放顶部：放底部会和横轴日期标签重叠（实测 1280 宽下必然压字）
+    legend: {
+      data: payload.series.map(s => s.label),
+      top: 0,
+      left: 'center',
+      itemGap: 14,
+      textStyle: { color: '#59636e', fontSize: 11 },
+    },
+    grid: { left: 56, right: 24, bottom: 44, top: 64 },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      boundaryGap: false,
+      axisLabel: { color: '#8b949e', fontSize: 11, hideOverlap: true },
+    },
+    yAxis: {
+      type: 'value',
+      name: '涨跌幅 %',
+      axisLabel: { color: '#8b949e', fontSize: 11, formatter: '{value}%' },
+      splitLine: { lineStyle: { color: 'rgba(139,148,158,0.15)' } },
+    },
+    series,
   }, true)
-  spreadChartInstance.resize()
+
+  ytdChartInstance.resize()
 }
 
 // ── 资产历史图 ──
@@ -496,7 +507,7 @@ function renderAssetChart(viewKey) {
 
 function disposeAll() {
   if (indexChartInstance)  { indexChartInstance.dispose();  indexChartInstance = null }
-  if (spreadChartInstance) { spreadChartInstance.dispose(); spreadChartInstance = null }
+  if (ytdChartInstance) { ytdChartInstance.dispose(); ytdChartInstance = null }
   if (assetChartInstance)  { assetChartInstance.dispose();  assetChartInstance = null }
 }
 
@@ -505,7 +516,7 @@ watch([topView, subView], async () => {
   disposeAll()
   await nextTick()
   if (isIndexView.value) renderIndexChart()
-  else if (subView.value === 'spread') renderSpreadChart()
+  else if (subView.value === 'ytd') renderYtdChart()
   else renderAssetChart(topView.value)
 })
 
@@ -520,9 +531,10 @@ onMounted(async () => {
     loading.value = false
   }
 
-  // 并行拉取三类历史曲线
-  const [indexRes, gldRes, btcRes] = await Promise.allSettled([
+  // 并行拉取：温度历史 + YTD + 两个资产
+  const [indexRes, ytdRes, gldRes, btcRes] = await Promise.allSettled([
     getMarketTemperatureHistory(),
+    getIndexYtdPerformance(),
     getAssetTemperatureHistory('GLD', 60),
     getAssetTemperatureHistory('BTC', 60),
   ])
@@ -533,8 +545,8 @@ onMounted(async () => {
     const map = {}
     for (const item of series) map[item.key] = item.points || []
     indexHistory.value = map
-    spreadHistory.value = payload.spread || []
   }
+  ytd.value = ytdRes.status === 'fulfilled' ? (ytdRes.value.data || null) : null
   assetHistory.value.gold = gldRes.status === 'fulfilled' ? (gldRes.value.data.history || []) : []
   assetHistory.value.btc  = btcRes.status === 'fulfilled' ? (btcRes.value.data.history || []) : []
 
@@ -545,7 +557,7 @@ onMounted(async () => {
 
 function handleResize() {
   indexChartInstance?.resize()
-  spreadChartInstance?.resize()
+  ytdChartInstance?.resize()
   assetChartInstance?.resize()
 }
 onUnmounted(() => {
@@ -695,6 +707,32 @@ onUnmounted(() => {
 
 /* ── 历史图 ── */
 .card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 12px; }
+
+/* ── YTD 排名 ── */
+.ytd-rank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.ytd-rank-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  min-width: 180px;
+}
+.ytd-rank-no   { font-size: 11px; color: var(--text-muted); width: 14px; }
+.ytd-rank-name { font-size: 13px; color: var(--text); flex: 1; }
+.ytd-rank-pct  { font-size: 14px; font-weight: 700; }
+.ytd-note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
 /* ── VIX ── */
 .vix-tip {

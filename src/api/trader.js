@@ -54,6 +54,9 @@ export const getMarketTemperatureHistory = (days = 465, start = '2025-01-01') =>
   client.get('/api/market-temperature/history', { params: { days, start } })
 export const getAssetTemperatureHistory = (asset, days = 60) =>
   client.get('/api/asset-temperature/history', { params: { asset, days } })
+// 今年以来涨跌幅（2026-11-14 取代温差）：基准 = 上年最后一个交易日收盘
+export const getIndexYtdPerformance = (year) =>
+  client.get('/api/index-ytd-performance', { params: year ? { year } : {} })
 
 // ── 止盈止损 ──
 export const getTpSl = (code, params) =>
