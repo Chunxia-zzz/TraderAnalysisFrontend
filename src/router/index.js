@@ -12,6 +12,11 @@ const routes = [
     component: () => import('../views/MarketTemperature.vue'),
   },
   {
+    path: '/sector-rotation',
+    name: 'sector-rotation',
+    component: () => import('../views/SectorRotation.vue'),
+  },
+  {
     path: '/chart',
     name: 'chart',
     component: () => import('../views/Chart.vue'),

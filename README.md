@@ -163,6 +163,7 @@ GitHub → Settings → Secrets and variables → Actions → `DEPLOY_SSH_KEY`�
 | 页面 | 路由 | 说明 |
 |------|------|------|
 | 首页 | `/` | 价值投资理念展示（六段式落地页 + 暗/浅主题切换，**纯静态，不走任何后端接口**） |
+| 板块轮动 | `/sector-rotation` | 11 个行业板块（XLK~XLC）：温度 × RS20 四象限散点、位置明细表（距 ATH / vs MA50 / vs MA200 / 50>200）、板块广度（MA200 上方个数 vs SPY）、单板块温度历史。温度与宽基指数同算法同阈值，可与指数温度直接比大小；RS 衡量相对强弱，与温度互不替代 |
 | 市场温度 | `/market-temperature` | 三级导航（**美股 / 黄金 / 比特币**，美股下 6 个指数 + 今年以来走势）：3 维度综合评分、8 级状态映射、仓位建议、各指数指标、历史趋势图、YTD 六线对比；黄金与比特币视图走资产温度（价格/日RSI6/周RSI6/MA200偏离/ATH回撤/52周位置 6 项指标）。**口径（2026-10-19 反转）：分数越高 = 越恐慌 = 越值得加仓**（与个股评分同向；高分蓝=机会，低分红=贪婪） |
 | 交易信号 | `/momentum-leaders` | 空转多/多转空（EMA5/30交叉）+ 主升浪龙头 + 主跌浪超卖 + 低估做多 |
 | 机会速览 | `/scores-overview` | 按评分**分档**看「跌得多深」：严重超卖(≥80) / 超卖(60~79) / 中性(<60) + 「超卖且站上MA5」可执行分组（从超卖里单列，不与超卖重复）+ 就地展开止盈损（止损/止盈/风险回报比）。**分档为互斥分区**，四段之和等于总数，见 `specs/001-scores-overview-route/` |
@@ -206,7 +207,7 @@ GitHub → Settings → Secrets and variables → Actions → `DEPLOY_SSH_KEY`�
 
 ## 后端 API
 
-下表逐条对应 `src/api/trader.js` 的 **31 个导出函数 / 31 个前端端点**（同一路径多方法分开计），
+下表逐条对应 `src/api/trader.js` 的 **33 个导出函数 / 33 个前端端点**（同一路径多方法分开计），
 另列 3 个「后端保留、前端已不再封装」的端点。**已核对无遗漏、无虚构**——`tests/unit/docs-api-sync.spec.js`
 每次 CI 都会重新核对一遍，不一致就红。
 
@@ -216,6 +217,8 @@ GitHub → Settings → Secrets and variables → Actions → `DEPLOY_SSH_KEY`�
 | `GET /api/market-temperature` | 六指数温度（SPY/QQQ/DIA/IWM/SOXX/RSP + 分组） | MarketTemperature |
 | `GET /api/market-temperature/history` | 六指数温度历史 | MarketTemperature |
 | `GET /api/index-ytd-performance` | 六指数今年以来涨跌幅（基准=上年末收盘） | MarketTemperature |
+| `GET /api/sector-rotation` | 11 个行业板块温度 + RS + 四象限 + 广度 | SectorRotation |
+| `GET /api/sector-rotation/history` | 板块广度历史 + SPY + 各板块温度序列 | SectorRotation |
 | `GET /api/asset-temperature/history` | 黄金/比特币资产温度历史 | MarketTemperature |
 | `GET /api/analysis` | 道氏三层趋势 + 支撑/压力关键位（Swing Pivot 聚类）+ 形态置信度 + 盈亏比（1d/4h/1w） | Chart / Dashboard |
 | `GET /api/indicators` | K 线 + 技术指标（1d/4h/1w） | Chart |

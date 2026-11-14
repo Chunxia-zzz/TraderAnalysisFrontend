@@ -58,6 +58,12 @@ export const getAssetTemperatureHistory = (asset, days = 60) =>
 export const getIndexYtdPerformance = (year) =>
   client.get('/api/index-ytd-performance', { params: year ? { year } : {} })
 
+// ── 板块温度与轮动（spec 006）──
+// 11 个行业板块，与宽基指数同算法、同阈值；RS 以 SPY 为基准
+export const getSectorRotation = () => client.get('/api/sector-rotation')
+export const getSectorRotationHistory = (days = 465) =>
+  client.get('/api/sector-rotation/history', { params: { days } })
+
 // ── 止盈止损 ──
 export const getTpSl = (code, params) =>
   client.get('/api/tp-sl', { params: { code, ...params } })
