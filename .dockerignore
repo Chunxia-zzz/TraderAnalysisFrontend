@@ -1,0 +1,26 @@
+# 前端 Docker build 忽略清单
+
+# 依赖与构建产物
+node_modules/
+dist/
+.vite/
+
+# 测试与缓存
+coverage/
+*.log
+vite.log
+
+# 密钥与本地配置
+.env
+.env.*
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+
+# 部署文件本身
+deploy/docker/*.yml
